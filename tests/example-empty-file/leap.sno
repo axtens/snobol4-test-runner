@@ -1,0 +1,4 @@
+ RESULT = 0
+* Data is in INPUT.YEAR
+* Put result into RESULT
+END

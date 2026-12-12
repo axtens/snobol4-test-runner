@@ -1,0 +1,257 @@
+*-----------------------------------------------------------------------------------------------------------------------
+*  run.sno - the test runner of the Exercism SNOBOL4 track.
+*
+*  Usage:  bin/run.sh SLUG SOLUTION_DIR OUTPUT_DIR
+*     or:  snobol4 -b -P 4m -S 4m -I RUNNER_DIR RUNNER_DIR/bin/run.sno SLUG SOLUTION_DIR OUTPUT_DIR
+*
+*  Writes OUTPUT_DIR/results.json, version 2 of the test runner interface
+*  (https://exercism.org/docs/building/tooling/test-runners/interface).  bin/run.sh exits 0 whatever happens here.
+*
+*  SKELETON.  The JSON is real: .meta/config.json is read with JSON_DECODE and results.json is written with JSON_ENCODE,
+*  both from bin/json.sno (Budne's json.sno with the fixes of philbudne/csnobol4#6; the 2.3.3 one in the image cannot
+*  read a config.json with true, false or []).  Each part marked FAKE stands in for work still to be written, and says
+*  what it is to do.  The design: /home/exercism/CLAUDE.md, "How the SNOBOL4 test harness works".
+*
+*     read_file        REAL   the whole of a file, as one string
+*     read_config      REAL   the names of the solution and test files, from .meta/config.json
+*     parse_tests      FAKE   test.sno: the tests in order, each with its number, name and test code
+*     run_tests        FAKE   one run of test.sno under the time and output limits: what it printed
+*     read_run         FAKE   the output of a run: each test's status, message and output
+*     find_line        FAKE   test.sno:LINE in an error message, as the line in the solution file
+*     compile_error    FAKE   the compile error of a solution that does not compile
+*     numbers_from     REAL   the test numbers from N to the last, for a run that continues ('6 7 8')
+*     set_status       REAL   the top-level status (and message), from the tests
+*     write_results    REAL   results.json
+*
+*  The tests are test_case records in the ARRAY tests[1..test_count].
+*
+*  Environment:  SNOBOL4, the command that runs CSNOBOL4 (default snobol4); TIMEOUT, the seconds all the runs may take
+*  together (default 15); MAX_OUTPUT_KB, the kilobytes a run may print (default 512).
+*-----------------------------------------------------------------------------------------------------------------------
+        &ANCHOR          =   0
+        &TRIM            =   0
+-INCLUDE 'bin/json.sno'
+        DATA('test_case(test_number,test_name,test_code,test_status,test_message,test_output)')
+*-----------------------------------------------------------------------------------------------------------------------
+*  The settings.
+*-----------------------------------------------------------------------------------------------------------------------
+        slug             =   HOST(2, HOST(3))
+        solution_dir     =   HOST(2, HOST(3) + 1)
+        output_dir       =   HOST(2, HOST(3) + 2)
+        snobol4          =   'snobol4'
+        snobol4          =   HOST(4, 'SNOBOL4')
+        time_limit       =   15
+        time_limit       =   GT(HOST(4, 'TIMEOUT'), 0) +HOST(4, 'TIMEOUT')
+        output_limit     =   512
+        output_limit     =   GT(HOST(4, 'MAX_OUTPUT_KB'), 0) +HOST(4, 'MAX_OUTPUT_KB')
+        output_cut       =   500
+        not_run_message  =   'This test did not run: the tests took longer than ' time_limit ' seconds.'
+        fake_message     =   'The SNOBOL4 test runner is not finished yet.'
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_file(path): the whole file, newlines and all.  Fails when it cannot be opened.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_file(path)')                                                       :(read_file_end)
+read_file
+        INPUT(.file_chunk, 10, 'B,65536', path)                                         :F(FRETURN)
+        read_file        =
+read_file_loop
+        read_file        =   read_file file_chunk                                       :S(read_file_loop)
+        ENDFILE(10)
+        DETACH(.file_chunk)                                                             :(RETURN)
+read_file_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_config(): sets solution_file and test_file from "files" in .meta/config.json, the first name of each list.
+*  Keeps the defaults SLUG.sno and test.sno when the file is missing or a name is not there.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_config()config,files')                                             :(read_config_end)
+read_config
+        solution_file    =   slug '.sno'
+        test_file        =   'test.sno'
+        config           =   JSON_DECODE(read_file(solution_dir '/.meta/config.json'))  :F(RETURN)
+        files            =   json_member(config, 'files')                               :F(RETURN)
+        solution_file    =   json_first(json_member(files, 'solution'))
+        test_file        =   json_first(json_member(files, 'test'))                     :(RETURN)
+read_config_end
+*  json_member(object, key): the member's value; fails when object is not a JSON object or has no such member.
+        DEFINE('json_member(object,key)')                                               :(json_member_end)
+json_member
+        IDENT(DATATYPE(object), 'TABLE')                                                :F(FRETURN)
+        json_member      =   object[key]
+        DIFFER(json_member)                                                             :S(RETURN)F(FRETURN)
+json_member_end
+*  json_first(list): the first item of a JSON array of strings; fails when there is none.
+        DEFINE('json_first(list)')                                                      :(json_first_end)
+json_first
+        IDENT(DATATYPE(list), 'ARRAY')                                                  :F(FRETURN)
+        json_first       =   list[0]                                                    :F(FRETURN)
+        IDENT(DATATYPE(json_first), 'STRING')                                           :F(FRETURN)
+        DIFFER(json_first)                                                              :S(RETURN)F(FRETURN)
+json_first_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  parse_tests(text): the ARRAY of the tests of test.sno, in order, and test_count.  Fails when test.sno does not have
+*  the layout.
+*
+*  FAKE: one test.  To write: test_parse, one pattern matched against the whole text, POS(0) test_parse RPOS(0), whose
+*  deferred actions (epsilon . *assign(.name, *expression)) build the tests.  The order is the default test list
+*  (' testlist = ' before the label test.loop).  Each test.N ... test.N.end block gives the name (the ' description = '
+*  literal) and the test code: the expected, property and input.* lines with their + continuation lines, up to
+*  ' :<compiled>', each without its leading blank, joined with newlines.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('parse_tests(text)')                                                     :(parse_tests_end)
+parse_tests
+        test_count       =   1
+        parse_tests      =   ARRAY(test_count)
+        parse_tests[1]   =   test_case(1, 'all tests', '* the tests of ' test_file)     :(RETURN)
+parse_tests_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  run_tests(numbers): what one run of test.sno printed; numbers empty runs every test.  Fails when no time is left.
+*
+*  FAKE: prints nothing.  To write: with HOST(1, command), which returns the exit status, run
+*     cd SOLUTION_DIR && timeout SECONDS snobol4 -b -U TEST_FILE NUMBERS 2>&1 | head -c BYTES > /tmp/FILE
+*  for the seconds of time_limit not yet used and output_limit KB, then return read_file('/tmp/FILE').  Write only
+*  under /tmp: the solution folder is read-only.  Exit status 124 is the timeout.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('run_tests(numbers)')                                                    :(run_tests_end)
+run_tests
+        run_tests        =                                                              :(RETURN)
+run_tests_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_run(text, first): sets the status, message and output of each test the run reached, from test number first
+*  on.  Returns the number of the test the run stopped in (that test then has status error), or 0 when it ran to the
+*  end.
+*
+*  FAKE: every test from first on is an error.  To write: cut one result at a time off the front of text, match each
+*  piece from POS(0) to RPOS(0) with result_parse (what the solution printed, then the line '<name> ... OK' or
+*  '<name> ... FAIL' of the next test) and the rest with ending_parse (the summary 'N tests. P passes, F failures.',
+*  or the error, transfer to END, timeout or output limit that stopped the run).  A test's output is what it printed,
+*  cut at output_cut characters with a note.  An error message goes through find_line.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_run(text,first)i')                                                 :(read_run_end)
+read_run
+        read_run         =   0
+        i                =   first - 1
+read_run_loop
+        i                =   LT(i, test_count) i + 1                                    :F(RETURN)
+        test_status(tests[i]) = 'error'
+        test_message(tests[i]) = fake_message                                           :(read_run_loop)
+read_run_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  find_line(message): the message, with test.sno:LINE replaced by SOLUTION_FILE:LINE, the line in the solution.
+*
+*  FAKE: the message as it is.  To write: source_parse, one pattern over the solution as lib/inhale.sno makes it (no
+*  comment lines, no END line), gives the line each statement starts on; a -n -l listing of test.sno gives the
+*  statement number of a test.sno line.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('find_line(message)')                                                    :(find_line_end)
+find_line
+        find_line        =   message                                                    :(RETURN)
+find_line_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  compile_error(): CSNOBOL4's message for a solution that does not compile, with its line in the solution file.
+*  Fails when the solution compiles.  Used when no test ran and the run's output has Error 24.
+*
+*  FAKE: fails.  To write: compile the solution alone with  snobol4 -n SOLUTION_FILE  and take its message.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('compile_error()')                                                       :(compile_err_end)
+compile_error                                                                           :(FRETURN)
+compile_err_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  numbers_from(n): the test numbers from n to test_count, separated by blanks.  Fails when n is past the last test.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('numbers_from(n)')                                                       :(numbers_from_end)
+numbers_from
+        GT(n, test_count)                                                               :S(FRETURN)
+        numbers_from     =   n
+numbers_loop
+        n                =   LT(n, test_count) n + 1                                    :F(RETURN)
+        numbers_from     =   numbers_from ' ' n                                         :(numbers_loop)
+numbers_from_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  set_status(): run_status is error when every test is an error (run_message is then the first test's message),
+*  fail when any test failed or is an error, and pass otherwise.  A test the runs did not reach (no status: the time
+*  ran out) becomes an error.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('set_status()i,errors,fails')                                            :(set_status_end)
+set_status
+        errors           =   0
+        fails            =   0
+        i                =   0
+set_status_loop
+        i                =   LT(i, test_count) i + 1                                    :F(set_status_done)
+        DIFFER(test_status(tests[i]))                                                   :S(set_status_add)
+        test_status(tests[i]) = 'error'
+        test_message(tests[i]) = not_run_message
+set_status_add
+        errors           =   IDENT(test_status(tests[i]), 'error') errors + 1
+        fails            =   IDENT(test_status(tests[i]), 'fail') fails + 1             :(set_status_loop)
+set_status_done
+        run_status       =   'pass'
+        run_status       =   GT(errors + fails, 0) 'fail'
+        EQ(errors, test_count)                                                          :F(RETURN)
+        run_status       =   'error'
+        run_message      =   test_message(tests[1])                                     :(RETURN)
+set_status_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  write_results(): OUTPUT_DIR/results.json from run_status, run_message and the tests.  The keys come out in the order
+*  they are set.  A member with a null value is left out (a TABLE does not list it), so message and output are there
+*  only when they are not empty.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('write_results()results,items,item,i')                                   :(write_res_end)
+write_results
+        results          =   TABLE()
+        results['version'] = 2
+        results['status'] = run_status
+        IDENT(run_status, 'error')                                                      :F(write_tests)
+        results['message'] = run_message                                                :(write_file)
+write_tests
+        items            =   ARRAY('0:' test_count - 1)
+        i                =   0
+write_tests_loop
+        i                =   LT(i, test_count) i + 1                                    :F(write_tests_done)
+        item             =   TABLE()
+        item['name']     =   test_name(tests[i])
+        item['status']   =   test_status(tests[i])
+        item['test_code'] =  test_code(tests[i])
+        item['message']  =   test_message(tests[i])
+        item['output']   =   test_output(tests[i])
+        items[i - 1]     =   item                                                       :(write_tests_loop)
+write_tests_done
+        results['tests'] =   items
+write_file
+        OUTPUT(.results_out, 20, , output_dir '/results.json')                          :F(RETURN)
+        results_out      =   JSON_ENCODE(results)                                       :S(write_done)
+        results_out      =   '{"version":2,"status":"error","message":"The test runner could not write the results."}'
+write_done
+        ENDFILE(20)
+        DETACH(.results_out)                                                            :(RETURN)
+write_res_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  The run.  A run that stops in a test (read_run returns its number) is continued with the tests after it.
+*-----------------------------------------------------------------------------------------------------------------------
+        read_config()
+        read_file(solution_dir '/' solution_file)                                       :F(no_solution)
+        test_text        =   read_file(solution_dir '/' test_file)                      :F(no_test_file)
+        tests            =   parse_tests(test_text)                                     :F(bad_test_file)
+        numbers          =
+        first            =   1
+run_loop
+        run_output       =   run_tests(numbers)                                         :F(run_done)
+        stopped          =   read_run(run_output, first)
+        first            =   stopped + 1
+        numbers          =   GT(stopped, 0) numbers_from(first)                         :S(run_loop)
+run_done
+        run_message      =   compile_error()                                            :F(run_judge)
+        run_status       =   'error'                                                    :(write)
+run_judge
+        set_status()                                                                    :(write)
+no_solution
+        run_message      =   'The solution file ' solution_file ' was not found.'       :(error)
+no_test_file
+        run_message      =   'The test file ' test_file ' was not found.'               :(error)
+bad_test_file
+        run_message      =   'The test runner could not read the tests in ' test_file '.'
+error
+        run_status       =   'error'
+write
+        write_results()
+END

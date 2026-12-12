@@ -1,0 +1,2 @@
+FLOOD OUTPUT = DUPL("flood ", 100) :(FLOOD)
+END

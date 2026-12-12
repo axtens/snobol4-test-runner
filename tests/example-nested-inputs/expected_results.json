@@ -1,0 +1,86 @@
+{
+  "version": 2,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "encode yes",
+      "status": "pass",
+      "test_code": "expected = 'xbt'\nproperty = 'encode'\ninput.phrase = 'yes'\ninput.key.a = 5\ninput.key.b = 7"
+    },
+    {
+      "name": "encode no",
+      "status": "pass",
+      "test_code": "expected = 'fu'\nproperty = 'encode'\ninput.phrase = 'no'\ninput.key.a = 15\ninput.key.b = 18"
+    },
+    {
+      "name": "encode OMG",
+      "status": "pass",
+      "test_code": "expected = 'lvz'\nproperty = 'encode'\ninput.phrase = 'OMG'\ninput.key.a = 21\ninput.key.b = 3"
+    },
+    {
+      "name": "encode O M G",
+      "status": "pass",
+      "test_code": "expected = 'hjp'\nproperty = 'encode'\ninput.phrase = 'O M G'\ninput.key.a = 25\ninput.key.b = 47"
+    },
+    {
+      "name": "encode mindblowingly",
+      "status": "pass",
+      "test_code": "expected = 'rzcwa gnxzc dgt'\nproperty = 'encode'\ninput.phrase = 'mindblowingly'\ninput.key.a = 11\ninput.key.b = 15"
+    },
+    {
+      "name": "encode numbers",
+      "status": "pass",
+      "test_code": "expected = 'jqgjc rw123 jqgjc rw'\nproperty = 'encode'\ninput.phrase = 'Testing,1 2 3, testing.'\ninput.key.a = 3\ninput.key.b = 4"
+    },
+    {
+      "name": "encode deep thought",
+      "status": "pass",
+      "test_code": "expected = 'iynia fdqfb ifje'\nproperty = 'encode'\ninput.phrase = 'Truth is fiction.'\ninput.key.a = 5\ninput.key.b = 17"
+    },
+    {
+      "name": "encode all the letters",
+      "status": "pass",
+      "test_code": "expected = 'swxtj npvyk lruol iejdc blaxk swxmh qzglf'\nproperty = 'encode'\ninput.phrase = 'The quick brown fox jumps over the lazy dog.'\ninput.key.a = 17\ninput.key.b = 33"
+    },
+    {
+      "name": "encode with a not coprime to m",
+      "status": "pass",
+      "test_code": "expected = 'a and m must be coprime.'\nproperty = 'encode'\ninput.phrase = 'This is a test.'\ninput.key.a = 6\ninput.key.b = 17"
+    },
+    {
+      "name": "decode exercism",
+      "status": "pass",
+      "test_code": "expected = 'exercism'\nproperty = 'decode'\ninput.phrase = 'tytgn fjr'\ninput.key.a = 3\ninput.key.b = 7"
+    },
+    {
+      "name": "decode a sentence",
+      "status": "pass",
+      "test_code": "expected = 'anobstacleisoftenasteppingstone'\nproperty = 'decode'\ninput.phrase = 'qdwju nqcro muwhn odqun oppmd aunwd o'\ninput.key.a = 19\ninput.key.b = 16"
+    },
+    {
+      "name": "decode numbers",
+      "status": "pass",
+      "test_code": "expected = 'testing123testing'\nproperty = 'decode'\ninput.phrase = 'odpoz ub123 odpoz ub'\ninput.key.a = 25\ninput.key.b = 7"
+    },
+    {
+      "name": "decode all the letters",
+      "status": "pass",
+      "test_code": "expected = 'thequickbrownfoxjumpsoverthelazydog'\nproperty = 'decode'\ninput.phrase = 'swxtj npvyk lruol iejdc blaxk swxmh qzglf'\ninput.key.a = 17\ninput.key.b = 33"
+    },
+    {
+      "name": "decode with no spaces in input",
+      "status": "pass",
+      "test_code": "expected = 'thequickbrownfoxjumpsoverthelazydog'\nproperty = 'decode'\ninput.phrase = 'swxtjnpvyklruoliejdcblaxkswxmhqzglf'\ninput.key.a = 17\ninput.key.b = 33"
+    },
+    {
+      "name": "decode with too many spaces",
+      "status": "pass",
+      "test_code": "expected = 'jollygreengiant'\nproperty = 'decode'\ninput.phrase = 'vszzm    cly   yd cg    qdp'\ninput.key.a = 15\ninput.key.b = 16"
+    },
+    {
+      "name": "decode with a not coprime to m",
+      "status": "pass",
+      "test_code": "expected = 'a and m must be coprime.'\nproperty = 'decode'\ninput.phrase = 'Test'\ninput.key.a = 13\ninput.key.b = 5"
+    }
+  ]
+}

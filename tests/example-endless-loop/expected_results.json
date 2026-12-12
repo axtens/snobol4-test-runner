@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "status": "error",
+  "message": "The tests were stopped after 15 seconds. Is there an endless loop in your solution?"
+}

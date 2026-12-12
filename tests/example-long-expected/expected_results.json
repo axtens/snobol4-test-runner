@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "Degenerate case with a single 'A' row",
+      "status": "pass",
+      "test_code": "expected = 'A'\nproperty = 'rows'\ninput.letter = 'A'"
+    },
+    {
+      "name": "Degenerate case with no row containing 3 distinct groups of spaces",
+      "status": "pass",
+      "test_code": "expected = ' A ;B B; A '\nproperty = 'rows'\ninput.letter = 'B'"
+    },
+    {
+      "name": "Smallest non-degenerate case with odd diamond side length",
+      "status": "pass",
+      "test_code": "expected = '  A  ; B B ;C   C; B B ;  A  '\nproperty = 'rows'\ninput.letter = 'C'"
+    },
+    {
+      "name": "Smallest non-degenerate case with even diamond side length",
+      "status": "pass",
+      "test_code": "expected = '   A   ;  B B  ; C   C ;D     D; C   C ;  B B  ;   A   '\nproperty = 'rows'\ninput.letter = 'D'"
+    },
+    {
+      "name": "Largest possible diamond",
+      "status": "pass",
+      "test_code": "expected = '                         A                         ;                        B B        '\n+ '                ;                       C   C                       ;                      D     D  '\n+ '                    ;                     E       E                     ;                    F      '\n+ '   F                    ;                   G           G                   ;                  H    '\n+ '         H                  ;                 I               I                 ;                J  '\n+ '               J                ;               K                   K               ;              L'\n+ '                     L              ;             M                       M             ;           '\n+ ' N                         N            ;           O                           O           ;       '\n+ '   P                             P          ;         Q                               Q         ;   '\n+ '     R                                 R        ;       S                                   S       '\n+ ';      T                                     T      ;     U                                       U '\n+ '    ;    V                                         V    ;   W                                       '\n+ '    W   ;  X                                             X  ; Y                                     '\n+ '          Y ;Z                                                 Z; Y                                 '\n+ '              Y ;  X                                             X  ;   W                           '\n+ '                W   ;    V                                         V    ;     U                     '\n+ '                  U     ;      T                                     T      ;       S               '\n+ '                    S       ;        R                                 R        ;         Q         '\n+ '                      Q         ;          P                             P          ;           O   '\n+ '                        O           ;            N                         N            ;           '\n+ '  M                       M             ;              L                     L              ;       '\n+ '        K                   K               ;                J                 J                ;   '\n+ '              I               I                 ;                  H             H                  '\n+ ';                   G           G                   ;                    F         F                '\n+ '    ;                     E       E                     ;                      D     D              '\n+ '        ;                       C   C                       ;                        B B            '\n+ '            ;                         A                         '\nproperty = 'rows'\ninput.letter = 'Z'"
+    }
+  ]
+}

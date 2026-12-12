@@ -1,0 +1,7 @@
+* Prints UTF-8, a byte that is not UTF-8, a NUL and a control character.
+ OUTPUT = 'café ' CHAR(233) CHAR(0) CHAR(1) ' "quoted" \'
+ RESULT = 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 4), 0) 1
+ RESULT = EQ(REMDR(INPUT.YEAR, 100), 0) 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 400), 0) 1
+END

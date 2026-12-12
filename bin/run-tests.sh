@@ -42,11 +42,7 @@ for test_dir in tests/*/; do
     sed -i -e "s~${work_dir}~/solution~g" "${results_file_path}"
 
     echo "${test_dir_name}: comparing results.json to expected_results.json"
-    if ! cmp -s "${results_file_path}" "${expected_results_file_path}"; then
-        # results.json is one line: show the difference with one test per line.
-        sed 's/},{/},\n{/g' "${results_file_path}" > /tmp/results.lines
-        sed 's/},{/},\n{/g' "${expected_results_file_path}" > /tmp/expected.lines 2>/dev/null
-        diff /tmp/results.lines /tmp/expected.lines
+    if ! diff "${results_file_path}" "${expected_results_file_path}"; then
         exit_code=1
     fi
 done

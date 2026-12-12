@@ -4,21 +4,27 @@ The Docker image to automatically run tests on SNOBOL4 solutions submitted to [E
 
 ## How it works
 
-The runner is a SNOBOL4 program, `bin/run.sno`, run by CSNOBOL4 2.3.3 (the version the track's CI uses).
+The runner is a SNOBOL4 program, `bin/run.sno`, run by CSNOBOL4 2.3.5+, built from source.
 `bin/run.sh` only starts it. It implements version 2 of the [test runner interface](https://github.com/exercism/docs/blob/main/building/tooling/test-runners/interface.md): each test gets its own status, `test_code` and `output`.
 
 The track's `test.sno` loads the student's solution, compiles it once with `CODE()` and runs each test case through it, printing `<description> ... OK` or `<description> ... FAIL`.
 The runner reads `test.sno` for the names, order and code of the tests, runs it, and matches its output to the tests.
 A run that stops early (a runtime error, a transfer to `END`, too much output) is continued from the next test, so every test has a result of its own.
 
-**Status: `bin/run.sno` is a skeleton.** Reading `.meta/config.json`, the overall status and writing `results.json` are real; the parts marked FAKE in its header (parsing `test.sno`, running it, reading its output, line numbers, compile errors) are still to be written. Until then every run ends in an `error` result. See `tests/README.md` for the results each golden test should give.
+- The name of each test and its `test_code` (the expected value, property and inputs) come from the test's block in `test.sno`. The layout that the track's generator gives `test.sno` is what the runner's `test_parse` pattern matches: change the two together.
+- What the solution prints during a test, with `OUTPUT` or `TERMINAL`, becomes that test's `output`, cut at 500 characters.
+- A runtime error is reported with CSNOBOL4's message and the line in the solution's own file. A solution that does not compile gives a top-level `error` with CSNOBOL4's compile message.
+- One run may print 512 KB (`MAX_OUTPUT_KB`), and all runs together get 15 seconds (`TIMEOUT`), inside Exercism's limit of 20. The tests after a timeout do not run.
+- The top-level status is `error` only when every test is an error.
 
-The JSON is read and written by `bin/json.sno`: Phil Budne's `json.sno` from CSNOBOL4 with the fixes of [philbudne/csnobol4#6](https://github.com/philbudne/csnobol4/pull/6). The runner carries its own copy because the `json.sno` of CSNOBOL4 2.3.3, which the image installs, cannot read JSON with `true`, `false` or `[]`. It includes `utf.sno` from the interpreter's library.
+The solution folder is only read: the runner writes under `/tmp` and to the output folder. The image holds Alpine Linux, CSNOBOL4 and the runner, and no other language.
 
-Locally, point `SNOBOL4` at your CSNOBOL4 and its library, for example:
+The JSON is read and written by `json.sno` from CSNOBOL4's own library. It has to be the version of [philbudne/csnobol4#6](https://github.com/philbudne/csnobol4/pull/6): the one in CSNOBOL4 2.3.3 cannot read JSON with `true`, `false` or `[]`, and cannot indent. Until that is merged, the `Dockerfile` builds CSNOBOL4 from the pull request's branch, `json-fixes` of [snobol4ever/csnobol4](https://github.com/snobol4ever/csnobol4), pinned by commit. The build uses the 2.3.3 release to generate the C source; the image does not contain it.
+
+Locally, point `SNOBOL4` at your CSNOBOL4 and a library that has that `json.sno`, for example:
 
 ```shell
-export SNOBOL4="/home/csnobol4/snobol4 -I/usr/local/share/snobol4"
+export SNOBOL4="/home/csnobol4/snobol4 -I/home/csnobol4/snolib"
 ```
 
 ## Run the test runner

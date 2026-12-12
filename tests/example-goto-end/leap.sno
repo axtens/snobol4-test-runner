@@ -1,6 +1,7 @@
+* A year that 4 does not divide is done, but going to END ends the whole test program.
  RESULT = 0
- RESULT = EQ(REMDR(INPUT.YEAR, 4), 0) 1
+ EQ(REMDR(INPUT.YEAR, 4), 0) :F(END)
+ RESULT = 1
  RESULT = EQ(REMDR(INPUT.YEAR, 100), 0) 0
- EQ(INPUT.YEAR, 1900) :S(END)
  RESULT = EQ(REMDR(INPUT.YEAR, 400), 0) 1
 END

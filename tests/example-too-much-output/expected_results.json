@@ -1,0 +1,5 @@
+{
+  "version": 2,
+  "status": "error",
+  "message": "Your solution printed more than 512 KB of output in one test and was stopped. Is there an endless loop in your solution?\n\nYour solution printed this first:\nflood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood flood fl\nOutput was truncated. Please limit to 500 chars"
+}

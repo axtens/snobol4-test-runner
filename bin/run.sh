@@ -10,7 +10,7 @@
 
 # Environment:
 # SNOBOL4: the command that runs CSNOBOL4 (default: snobol4). Locally, for example:
-#   SNOBOL4="/home/csnobol4/snobol4 -I/usr/local/share/snobol4"
+#   SNOBOL4="/home/csnobol4/snobol4 -I/home/csnobol4/snolib"
 
 # Output:
 # Writes the test results to a results.json file in the passed-in output directory.
@@ -38,9 +38,8 @@ echo "${slug}: testing..."
 
 # The runner is a SNOBOL4 program, bin/run.sno. It runs the tests and writes results.json itself.
 # -P and -S: the stacks that its whole-file pattern matches need.
-# -I: the runner's root, where an -INCLUDE 'bin/json.inc' is found.
 # shellcheck disable=SC2086
-${SNOBOL4:-snobol4} -b -P 4m -S 4m -I "${runner_dir}" "${runner_dir}/bin/run.sno" \
+${SNOBOL4:-snobol4} -b -P 4m -S 4m "${runner_dir}/bin/run.sno" \
     "${slug}" "${solution_dir}" "${output_dir}"
 
 # The runner must always leave a results.json, even when run.sno itself failed.

@@ -1,0 +1,91 @@
+{
+  "version": 2,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "garden with single student",
+      "status": "pass",
+      "test_code": "expected = 'radishes;clover;grass;grass'\nproperty = 'plants'\ninput.diagram = 'RC' char(10) 'GG'\ninput.student = 'Alice'"
+    },
+    {
+      "name": "different garden with single student",
+      "status": "pass",
+      "test_code": "expected = 'violets;clover;radishes;clover'\nproperty = 'plants'\ninput.diagram = 'VC' char(10) 'RC'\ninput.student = 'Alice'"
+    },
+    {
+      "name": "garden with two students",
+      "status": "pass",
+      "test_code": "expected = 'clover;grass;radishes;clover'\nproperty = 'plants'\ninput.diagram = 'VVCG' char(10) 'VVRC'\ninput.student = 'Bob'"
+    },
+    {
+      "name": "second student's garden",
+      "status": "pass",
+      "test_code": "expected = 'clover;clover;clover;clover'\nproperty = 'plants'\ninput.diagram = 'VVCCGG' char(10) 'VVCCGG'\ninput.student = 'Bob'"
+    },
+    {
+      "name": "third student's garden",
+      "status": "pass",
+      "test_code": "expected = 'grass;grass;grass;grass'\nproperty = 'plants'\ninput.diagram = 'VVCCGG' char(10) 'VVCCGG'\ninput.student = 'Charlie'"
+    },
+    {
+      "name": "for Alice, first student's garden",
+      "status": "pass",
+      "test_code": "expected = 'violets;radishes;violets;radishes'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Alice'"
+    },
+    {
+      "name": "for Bob, second student's garden",
+      "status": "pass",
+      "test_code": "expected = 'clover;grass;clover;clover'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Bob'"
+    },
+    {
+      "name": "for Charlie",
+      "status": "pass",
+      "test_code": "expected = 'violets;violets;clover;grass'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Charlie'"
+    },
+    {
+      "name": "for David",
+      "status": "pass",
+      "test_code": "expected = 'radishes;violets;clover;radishes'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'David'"
+    },
+    {
+      "name": "for Eve",
+      "status": "pass",
+      "test_code": "expected = 'clover;grass;radishes;grass'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Eve'"
+    },
+    {
+      "name": "for Fred",
+      "status": "pass",
+      "test_code": "expected = 'grass;clover;violets;clover'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Fred'"
+    },
+    {
+      "name": "for Ginny",
+      "status": "pass",
+      "test_code": "expected = 'clover;grass;grass;clover'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Ginny'"
+    },
+    {
+      "name": "for Harriet",
+      "status": "pass",
+      "test_code": "expected = 'violets;radishes;radishes;violets'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Harriet'"
+    },
+    {
+      "name": "for Ileana",
+      "status": "pass",
+      "test_code": "expected = 'grass;clover;violets;clover'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Ileana'"
+    },
+    {
+      "name": "for Joseph",
+      "status": "pass",
+      "test_code": "expected = 'violets;clover;violets;grass'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Joseph'"
+    },
+    {
+      "name": "for Kincaid, second to last student's garden",
+      "status": "pass",
+      "test_code": "expected = 'grass;clover;clover;grass'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Kincaid'"
+    },
+    {
+      "name": "for Larry, last student's garden",
+      "status": "pass",
+      "test_code": "expected = 'grass;violets;clover;violets'\nproperty = 'plants'\ninput.diagram = 'VRCGVVRVCGGCCGVRGCVCGCGV' char(10) 'VRCCCGCRRGVCGCRVVCVGCGCV'\ninput.student = 'Larry'"
+    }
+  ]
+}

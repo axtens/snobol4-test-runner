@@ -1,0 +1,634 @@
+*-----------------------------------------------------------------------------------------------------------------------
+*  run.sno - the test runner of the Exercism SNOBOL4 track.
+*
+*  Usage:  bin/run.sh SLUG SOLUTION_DIR OUTPUT_DIR
+*     or:  snobol4 -b -P 4m -S 4m RUNNER_DIR/bin/run.sno SLUG SOLUTION_DIR OUTPUT_DIR
+*
+*  Runs SOLUTION_DIR/test.sno on the solution and writes OUTPUT_DIR/results.json, version 2 of the test runner interface
+*  (https://exercism.org/docs/building/tooling/test-runners/interface).  bin/run.sh exits 0 whatever happens here.
+*
+*  test.sno prints '<description> ... OK' or '<description> ... FAIL' as each test ends, and 'N tests. P passes,
+*  F failures.' after the last one.  Whatever the solution prints during a test comes before that test's line, and is
+*  the test's output.
+*
+*  A text is matched ONCE, from POS(0) to RPOS(0), by one pattern that holds all the code: its deferred actions
+*  (epsilon . *assign(.name, *expression)) run in order when the whole match has succeeded.
+*
+*     test_parse       test.sno: the tests in their order, each with its number, its name and its test code
+*     source_parse     the solution as test.sno compiles it: the line that each statement starts on
+*     result_parse     one result in the output of a run
+*     ending_parse     what comes after the last result: how the run ended
+*
+*  The output of a run can be large and is not the track's to shape, so it is read on two levels: read_outcomes() cuts
+*  one result at a time off its front, and each piece is matched whole.
+*
+*  A run can stop early: a runtime error, a transfer to END, too much output.  The test it stopped in is then an error
+*  with the reason, and the tests after it are run again by number (snobol4 test.sno 6 7 8), so that every test gets a
+*  result of its own.
+*
+*  The JSON is read with JSON_DECODE and written with JSON_ENCODE, both from json.sno in CSNOBOL4's own library.  It has
+*  to be the json.sno of philbudne/csnobol4#6: the one of 2.3.3 cannot read a config.json with true, false or [], and
+*  cannot indent.  The Dockerfile builds a CSNOBOL4 that has it.  RANGE, RUNE and UTF.RUNE are from utf.sno, beside it.
+*
+*  -P 4m -S 4m: a match keeps a choice point for every alternative it passed, so CSNOBOL4's default stacks are too small
+*  for a whole file.  A text too large even for these is an error that the runner reports.
+*
+*  Environment:  SNOBOL4, the command that runs CSNOBOL4 (default snobol4); TIMEOUT, the seconds all the runs may take
+*  together (default 15); MAX_OUTPUT_KB, the kilobytes a run may print (default 512).
+*-----------------------------------------------------------------------------------------------------------------------
+        &ANCHOR          =   0
+        &FULLSCAN        =   1
+        &TRIM            =   0
+-INCLUDE 'json.sno'
+-INCLUDE 'utf.sno'
+        DATA('test_case(test_number,test_name,test_code,test_status,test_message,test_output)')
+        DATA('outcome(outcome_text,outcome_verdict)')
+        epsilon          =
+        digits           =   '0123456789'
+        line_feed        =   CHAR(10)
+        carriage_return  =   CHAR(13)
+        single_quote     =   "'"
+        double_quote     =   '"'
+*-----------------------------------------------------------------------------------------------------------------------
+*  The settings.  message_limit is the most bytes of a message that are kept, and source_limit the largest solution, in
+*  bytes, that source_parse is used on.
+*-----------------------------------------------------------------------------------------------------------------------
+        slug             =   HOST(2, HOST(3))
+        solution_dir     =   HOST(2, HOST(3) + 1)
+        output_dir       =   HOST(2, HOST(3) + 2)
+        snobol4          =   'snobol4'
+        snobol4          =   DIFFER(HOST(4, 'SNOBOL4')) HOST(4, 'SNOBOL4')
+        time_limit       =   15
+        time_limit       =   GT(HOST(4, 'TIMEOUT'), 0) +HOST(4, 'TIMEOUT')
+        output_limit     =   512
+        output_limit     =   GT(HOST(4, 'MAX_OUTPUT_KB'), 0) +HOST(4, 'MAX_OUTPUT_KB')
+        message_limit    =   8000
+        source_limit     =   16384
+*-----------------------------------------------------------------------------------------------------------------------
+*  What the runner says.  not_run_message is for the tests that no run reached.
+*-----------------------------------------------------------------------------------------------------------------------
+        said_failed      =   'RESULT did not match the expected value. To see what your solution produced, add'
++                            '  OUTPUT = RESULT  at the end of your solution.'
+        said_timed_out   =   'The tests were stopped after ' time_limit ' seconds. Is there an endless loop in your'
++                            ' solution?'
+        said_flooded     =   'Your solution printed more than ' output_limit ' KB of output in one test and was'
++                            ' stopped. Is there an endless loop in your solution?'
+        said_ended       =   'Your solution ended the program before the tests finished. It runs as part of the test'
++                            ' program, so it must not go to END (for example with :(END) or :S(END)). To finish, go'
++                            ' to a label of your own placed just above the END line.'
+        said_silent      =   'The tests printed no result for this test.'
+        said_no_room     =   'This test did not run, because your solution kept printing too much output.'
+        said_no_code     =   'The tests could not compile your solution, although CSNOBOL4 compiles the file on its'
++                            ' own.'
+        said_datatype    =   'RESULT must be a string or an integer. Your solution left another datatype in it, such as'
++                            ' a real, an array, a table or a pattern.'
+        said_before      =   'The ^ is at the start of the line, so the error is probably at the end of the statement'
++                            ' before it.'
+        said_clipped     =   'Output was truncated. Please limit to 500 chars'
+        not_run_message  =   'This test did not run: the tests took longer than ' time_limit ' seconds.'
+        status_of        =   TABLE()
+        reason_of        =   TABLE()
+        status_of['OK']  =   'pass'
+        status_of['FAIL'] =  'fail'
+        reason_of['FAIL'] =  said_failed
+*-----------------------------------------------------------------------------------------------------------------------
+*  assign(name, expression): assignment as a deferred action.  pattern . *assign(.name, *expression) gives name the
+*  value of expression when the match has succeeded.  An expression that fails leaves name as it was.  A value that is
+*  not an unevaluated expression is assigned as it is.  The expression is evaluated in here, so it cannot use variables
+*  called name or expression.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('assign(name,expression)')                                               :(assign_end)
+assign
+        assign           =   .discarded
+        IDENT(DATATYPE(expression), 'EXPRESSION')                                       :F(assign_value)
+        $name            =   EVAL(expression)                                           :(NRETURN)
+assign_value
+        $name            =   expression                                                 :(NRETURN)
+assign_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  shell_quote(text): text as one word of a shell command, in single quotes.  A single quote inside it is written '\''.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('shell_quote(text)piece')                                                :(shell_quote_end)
+shell_quote
+        text             ?   POS(0) BREAK(single_quote) . piece single_quote =          :F(shell_quote_last)
+        shell_quote      =   shell_quote piece "'\''"                                   :(shell_quote)
+shell_quote_last
+        shell_quote      =   single_quote shell_quote text single_quote                 :(RETURN)
+shell_quote_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  shell(command): runs command and returns its exit status as a shell reports it, 128 + n when signal n ended it.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('shell(command)')                                                        :(shell_end)
+shell
+        shell            =   HOST(1, command)
+        shell            =   EQ(REMDR(shell, 256), 0) shell / 256                       :S(RETURN)
+        shell            =   128 + REMDR(shell, 128)                                    :(RETURN)
+shell_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_file(path): the whole file, newlines and all, with a newline added when its last line has none.  Fails when it
+*  cannot be opened.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_file(path)')                                                       :(read_file_end)
+read_file
+        INPUT(.file_chunk, 10, 'B,65536', path)                                         :F(FRETURN)
+        read_file        =
+read_file_loop
+        read_file        =   read_file file_chunk                                       :S(read_file_loop)
+        ENDFILE(10)
+        DETACH(.file_chunk)
+        read_file        ?   POS(0) (RTAB(1) line_feed | RPOS(0))                       :S(RETURN)
+        read_file        =   read_file line_feed                                        :(RETURN)
+read_file_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  run_snobol4(folder, seconds, arguments): runs CSNOBOL4 in folder, for seconds at most, and returns what it printed.
+*  Sets run_exit, its exit status.
+*
+*  The output goes to a file with a size limit (ulimit -f counts blocks of 512 bytes), so that a flood of output ends
+*  the run.  Standard input is empty.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('run_snobol4(folder,seconds,arguments)')                                 :(run_snobol4_end)
+run_snobol4
+        run_exit         =   shell('cd ' shell_quote(folder) ' && ulimit -f ' (output_limit * 2)
++                            ' && exec timeout -k 1 ' seconds ' ' snobol4 ' -b ' arguments
++                            ' < /dev/null > ' shell_quote(work_dir '/output') ' 2>&1')
+        run_snobol4      =   read_file(work_dir '/output')                              :S(RETURN)F(FRETURN)
+run_snobol4_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  clock(): the seconds since the runner started.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('clock()hours,minutes,seconds')                                          :(clock_end)
+clock
+        DATE()           ?   POS(0) BREAK(' ') ' ' SPAN(digits) . hours ':' SPAN(digits) . minutes ':'
++                            SPAN(digits) . seconds RPOS(0)
+        clock            =   (hours * 60 + minutes) * 60 + seconds - started
+        clock            =   REMDR(clock + 86400, 86400)                                :(RETURN)
+clock_end
+        started          =   clock()
+*-----------------------------------------------------------------------------------------------------------------------
+*  clean(text, limit): the first limit bytes of text as UTF-8, which JSON has to be and JSON_ENCODE does not see to.  A
+*  byte that is not part of a UTF-8 character becomes U+FFFD, the replacement character, and a NUL is dropped.
+*-----------------------------------------------------------------------------------------------------------------------
+        follows          =   RANGE(128, 191)
+        utf8_character   =   RANGE(194, 223) follows
++                        |   CHAR(224) RANGE(160, 191) follows
++                        |   (RANGE(225, 236) | RANGE(238, 239)) follows follows
++                        |   CHAR(237) RANGE(128, 159) follows
++                        |   CHAR(240) RANGE(144, 191) follows follows
++                        |   RANGE(241, 243) follows follows follows
++                        |   CHAR(244) RANGE(128, 143) follows follows
+        &ALPHABET        ?   POS(1) LEN(127) . plain
+        clean_parse      =
++       (
++          ARBNO((
++             (SPAN(plain) | utf8_character) . piece
++             epsilon . *assign(.cleaned, *(cleaned piece))
++          |  CHAR(0)
++          |  NOTANY(plain)
++             epsilon . *assign(.cleaned, *(cleaned RUNE(65533)))
++          ))
++       )
+        DEFINE('clean(text,limit)cleaned,piece')                                        :(clean_end)
+clean
+        text             ?   POS(0) LEN(limit) . text
+        text             ?   POS(0) clean_parse RPOS(0)
+        clean            =   cleaned                                                    :(RETURN)
+clean_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  clip(text): what a solution printed, cleaned, with a note when it had more than 500 characters and only the first 500
+*  are kept.  501 characters of UTF-8 have at most 2004 bytes.
+*-----------------------------------------------------------------------------------------------------------------------
+        clip_size        =   0
+clip_build
+        characters_500   =   LT(clip_size, 500) characters_500 UTF.RUNE                 :F(clip_define)
+        clip_size        =   clip_size + 1                                              :(clip_build)
+clip_define
+        DEFINE('clip(text)')                                                            :(clip_end)
+clip
+        clip             =   clean(text, 2004)
+        clip             ?   POS(0) characters_500 . clip LEN(1)                        :F(RETURN)
+        clip             =   clip line_feed said_clipped                                :(RETURN)
+clip_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  settle(test, status, reason, shown): gives a test its result: its status, the message for a failure or an error, and
+*  what the solution printed during the test (shown, without the newline of its last line).
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('settle(test,status,reason,shown)')                                      :(settle_end)
+settle
+        shown            ?   POS(0) RTAB(1) . shown line_feed RPOS(0)
+        test_status(test) =  status
+        test_message(test) = clean(reason, message_limit)
+        test_output(test) =  clip(shown)                                                :(RETURN)
+settle_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_config(): sets solution_file and test_file from "files" in .meta/config.json, the first name of each list.
+*  Keeps the defaults SLUG.sno and test.sno when the file is missing or a name is not there.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_config()config,files')                                             :(read_config_end)
+read_config
+        solution_file    =   slug '.sno'
+        test_file        =   'test.sno'
+        config           =   JSON_DECODE(read_file(solution_dir '/.meta/config.json'))  :F(RETURN)
+        files            =   json_member(config, 'files')                               :F(RETURN)
+        solution_file    =   json_first(json_member(files, 'solution'))
+        test_file        =   json_first(json_member(files, 'test'))                     :(RETURN)
+read_config_end
+*  json_member(object, key): the member's value; fails when object is not a JSON object or has no such member.
+        DEFINE('json_member(object,key)')                                               :(json_member_end)
+json_member
+        IDENT(DATATYPE(object), 'TABLE')                                                :F(FRETURN)
+        json_member      =   object[key]
+        DIFFER(json_member)                                                             :S(RETURN)F(FRETURN)
+json_member_end
+*  json_first(list): the first item of a JSON array of strings; fails when there is none.
+        DEFINE('json_first(list)')                                                      :(json_first_end)
+json_first
+        IDENT(DATATYPE(list), 'ARRAY')                                                  :F(FRETURN)
+        json_first       =   list[0]                                                    :F(FRETURN)
+        IDENT(DATATYPE(json_first), 'STRING')                                           :F(FRETURN)
+        DIFFER(json_first)                                                              :S(RETURN)F(FRETURN)
+json_first_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  THE PARSER OF test.sno.
+*
+*  The default test list is a literal of test numbers, which may go on in continuation lines, and the label test.loop
+*  follows it.  The tests run in its order, so place_of[number] is the place of a test among the tests.
+*
+*  A test is the block from 'test.N' to 'test.N.end': comment lines, the description, the lines that set the expected
+*  value, the property and the inputs, with their '+' continuation lines, and the two gotos.  The description is a
+*  literal, or several with char(N) between them: its text is the name of the test.  The lines after it, without
+*  their indent, are the test code.  Every other line of the file is passed over.
+*-----------------------------------------------------------------------------------------------------------------------
+        listed           =   SPAN(digits) . number
++                            epsilon . *assign(.test_count, *(test_count + 1))
++                            epsilon . *assign(.place_of[number], *test_count)
+        list_numbers     =   POS(0) (SPAN(' ') | epsilon) ARBNO(listed (SPAN(' ') | RPOS(0))) RPOS(0)
+        list_piece       =   single_quote BREAK(single_quote line_feed) . piece single_quote line_feed
++                            epsilon . *assign(.list_text, *(list_text piece))
+        list_lines       =   ' testlist = ' list_piece ARBNO('+' SPAN(' ') list_piece) 'test.loop' line_feed
++                            epsilon . *assign(.list_text, *(list_text ? list_numbers))
+        name_piece       =   single_quote BREAK(single_quote line_feed) . piece single_quote
++                            epsilon . *assign(.title, *(title piece))
++                        |   double_quote BREAK(double_quote line_feed) . piece double_quote
++                            epsilon . *assign(.title, *(title piece))
++                        |   'char(' SPAN(digits) . piece ')'
++                            epsilon . *assign(.title, *(title CHAR(piece)))
+        name_line        =   ' description = ' epsilon . *assign(.title)
++                            name_piece ARBNO(' ' name_piece) line_feed
++                            epsilon . *assign(.test_name(test), *title)
+        kept_line        =   ' ' (NOTANY(':' line_feed) BREAK(line_feed)) . line line_feed
++                        |   ('+' BREAK(line_feed)) . line line_feed
+        code_lines       =   kept_line epsilon . *assign(.test_code(test), *line)
++                            ARBNO(kept_line epsilon . *assign(.test_code(test), *(test_code(test) line_feed line)))
+        test_block       =   'test.' SPAN(digits) . number line_feed
++                            epsilon . *assign(.test, *test_case(number))
++                            epsilon . *assign(.tests[place_of[number]], *test)
++                            ARBNO('*' BREAK(line_feed) line_feed)
++                            name_line
++                            code_lines
++                            ' :<compiled>' line_feed
++                            ' :(test.after)' line_feed
++                            'test.' SPAN(digits) '.end' line_feed
+        test_parse       =
++       (
++          epsilon . *assign(.tests, *TABLE())
++          epsilon . *assign(.place_of, *TABLE())
++          epsilon . *assign(.test_count, 0)
++          epsilon . *assign(.list_text)
++          ARBNO((
++             list_lines
++          |  test_block
++          |  BREAK(line_feed) line_feed
++          ))
++       )
+*-----------------------------------------------------------------------------------------------------------------------
+*  parse_tests(text): sets tests[1] to tests[test_count], the tests of test.sno in order.  Fails when test.sno does not
+*  have the layout: no test list, or a number in it without a block.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('parse_tests(text)i,number,piece,title,line,test,list_text,place_of')    :(parse_tests_end)
+parse_tests
+        text             ?   POS(0) test_parse RPOS(0)                                  :F(FRETURN)
+        EQ(test_count, 0)                                                               :S(FRETURN)
+        i                =   0
+parse_tests_loop
+        i                =   LT(i, test_count) i + 1                                    :F(RETURN)
+        IDENT(DATATYPE(tests[i]), 'TEST_CASE')                                          :S(parse_tests_loop)F(FRETURN)
+parse_tests_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  numbers_from(place): the numbers of the tests from place to the last, each with a blank before it.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('numbers_from(place)')                                                   :(numbers_from_end)
+numbers_from
+        GT(place, test_count)                                                           :S(RETURN)
+        numbers_from     =   numbers_from ' ' test_number(tests[place])
+        place            =   place + 1                                                  :(numbers_from)
+numbers_from_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  run_tests(first): what one run of test.sno printed, for the tests from place first to the last.  The first run is the
+*  plain run that a student makes; a later run names its tests.  Fails when there is no test or no time left.
+*
+*  -U: no buffering, so that CSNOBOL4's error messages come in step with the output.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('run_tests(first)seconds,numbers')                                       :(run_tests_end)
+run_tests
+        GT(first, test_count)                                                           :S(FRETURN)
+        seconds          =   time_limit - clock()
+        LE(seconds, 0)                                                                  :S(FRETURN)
+        numbers          =   GT(first, 1) numbers_from(first)
+        run_tests        =   run_snobol4(solution_dir, seconds, '-U ' shell_quote(test_file) numbers)
++                                                                                       :S(RETURN)F(FRETURN)
+run_tests_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  THE PARSER OF THE OUTPUT OF A RUN.
+*
+*  A result is some text and then the mark of a test's line: ' ... OK' or ' ... FAIL' at the end of a line.  The
+*  text is what the solution printed, line by line, and then the name on the test's own line.  After the last result
+*  comes the ending: the summary line of a run that got through, or CSNOBOL4's 'FILE:LINE: Error N in statement S
+*  at level L' with the line that says what was wrong, or just what the solution printed before the run stopped.
+*
+*  The parser takes every line with a mark, whoever printed it.  give_results() below sorts them out.
+*-----------------------------------------------------------------------------------------------------------------------
+        marked           =   BREAKX(' ') ' ... ' ('OK' | 'FAIL') line_feed
+        result_parse     =
++       (
++          BREAKX(' ') . result_text ' ... ' ('OK' | 'FAIL') . verdict line_feed
++          epsilon . *assign(.found, *(found + 1))
++          epsilon . *assign(.outcomes[found], *outcome(result_text, verdict))
++       )
+        skipped          =   epsilon | BREAKX(line_feed) line_feed
+        summary          =   SPAN(digits) ' tests. ' SPAN(digits) ' passes, ' SPAN(digits) ' failures.' line_feed
+        failure          =   BREAK(' ' line_feed) ' Error ' SPAN(digits) . error_number ' in statement '
++                            SPAN(digits) . statement ' at level ' SPAN(digits) line_feed
+        ending_parse     =
++       (
++          epsilon . *assign(.has_summary)
++          epsilon . *assign(.message)
++          (  skipped . printed summary . has_summary RPOS(0)
++          |  skipped . printed (failure REM) . message
++          |  REM . printed
++          )
++       )
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_outcomes(unread): cuts the results off the front of the output one by one and matches each with result_parse,
+*  then matches what is left with ending_parse.  outcomes[1] to outcomes[found] are the results, and printed,
+*  has_summary and message say how the run ended.  A thousand marked lines more than the run has tests are lines that
+*  the solution printed: the reading of results stops there.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_outcomes(unread)chunk,result_text,verdict')                        :(read_out_end)
+read_outcomes
+        outcomes         =   TABLE()
+        found            =   0
+read_out_loop
+        LT(found, in_run + 1000)                                                        :F(read_out_rest)
+        unread           ?   POS(0) marked . chunk =                                    :F(read_out_rest)
+        chunk            ?   POS(0) result_parse RPOS(0)                                :(read_out_loop)
+read_out_rest
+        unread           ?   POS(0) ending_parse RPOS(0)                                :(RETURN)
+read_out_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  give_results(first, by_shape): gives the results that read_outcomes() found to the tests from place first on.  A line
+*  with the name of the next test is that test's result, and what was printed since the last result is its output.  A
+*  line with another name is something the solution printed.  When by_shape is not null every line with a mark counts,
+*  whatever its name (a solution may have changed DESCRIPTION).  Sets settled, the number of tests that got a result,
+*  and puts what the solution printed after the last of them in printed.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('give_results(first,by_shape)i,lines,title,shown,test,verdict')          :(give_results_end)
+give_results
+        settled          =   0
+        i                =   0
+give_loop
+        i                =   LT(i, found) i + 1                                         :F(give_done)
+        verdict          =   outcome_verdict(outcomes[i])
+        (outcome_text(outcomes[i]) line_feed) ? POS(0) skipped . lines BREAK(line_feed) . title line_feed RPOS(0)
+        test             =   LT(settled, in_run) tests[first + settled]                 :F(give_printed)
+        (IDENT(by_shape) DIFFER(title, test_name(test)))                                :S(give_printed)
+        settle(test, status_of[verdict], reason_of[verdict], shown lines)
+        shown            =
+        settled          =   settled + 1                                                :(give_loop)
+give_printed
+        shown            =   shown lines title ' ... ' verdict line_feed                :(give_loop)
+give_done
+        printed          =   shown printed                                              :(RETURN)
+give_results_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  read_run(text, first): gives their results to the tests that a run reached, from place first on, and returns the
+*  place that the next run starts from, past test_count when there is nothing left to run.
+*
+*  A run that gives a result to every test it was given finishes the job.  Otherwise it stopped in the test after the
+*  last result: that test is an error with the reason, and the next run starts behind it.  A solution that does not
+*  compile sets run_message instead.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('read_run(text,first)in_run,test,found,outcomes,settled,printed,has_summary,message')
++                                                                                       :(read_run_end)
+read_run
+        in_run           =   test_count - first + 1
+        read_outcomes(text)
+        give_results(first, (DIFFER(has_summary) EQ(found, in_run) 'by shape', ''))
+        read_run         =   first + settled
+        EQ(settled, in_run)                                                             :S(RETURN)
+        test             =   tests[read_run]
+        read_run         =   read_run + 1
+        GE(clock(), time_limit)                                                         :S(run_timed_out)
+        GE(SIZE(text), output_limit * 1024)                                             :S(run_flooded)
+        DIFFER(message)                                                                 :S(run_died)
+        DIFFER(has_summary)                                                             :S(run_silent)
+        message          =   said_ended
+        message          =   NE(run_exit, 0) 'The test program stopped with exit status ' run_exit
++                            ' and no error message.'
+        settle(test, 'error', message, printed)                                         :(RETURN)
+run_timed_out
+        settle(test, 'error', said_timed_out, printed)                                  :(run_over)
+*  The output limit is for one run.  When the run that hit it had finished other tests first, the test it stopped in
+*  is run again with the whole limit to itself.  Three tests over the limit are enough.
+run_flooded
+        read_run         =   GT(settled, 0) read_run - 1                                :S(RETURN)
+        settle(test, 'error', said_flooded, printed)
+        floods           =   floods + 1
+        not_run_message  =   EQ(floods, 3) said_no_room                                 :S(run_over)F(RETURN)
+run_silent
+        settle(test, 'error', said_silent)
+        not_run_message  =   said_silent                                                :(run_over)
+*  Error 24 before any test ran: test.sno could not compile the solution with CODE() and went to nothing.
+run_died
+        message          ?   POS(0) RTAB(1) . message line_feed RPOS(0)
+        (EQ(read_run, 2) EQ(error_number, 24))                                          :F(run_died_error)
+        run_message      =   compile_error()                                            :S(run_over)
+run_died_error
+        settle(test, 'error', find_line(message), printed)                              :(RETURN)
+run_over
+        read_run         =   test_count + 1                                             :(RETURN)
+read_run_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  compile_error(): CSNOBOL4's message for a solution that does not compile, with its line in the solution file.  Fails
+*  when the solution compiles.  It compiles a copy of the solution alone (-n: no execution), under the same name and
+*  with a second END, which stands in for a missing one.
+*
+*  CSNOBOL4 reads the next line before it ends a statement, to see if it is a continuation line.  So it reports an error
+*  at the end of a statement with the line after it and a ^ under that line's first column (caret_first: CSNOBOL4
+*  indents the line by 8).
+*-----------------------------------------------------------------------------------------------------------------------
+        caret_first      =   DUPL(' ', 8) '^'
+        DEFINE('compile_error()compiled')                                               :(compile_err_end)
+compile_error
+        OUTPUT(.copied, 22, 'B', work_dir '/' solution_file)                            :F(FRETURN)
+        copied           =   solution_text 'END' line_feed
+        ENDFILE(22)
+        DETACH(.copied)
+        compiled         =   run_snobol4(work_dir, 5, '-n ' shell_quote(solution_file))
+        EQ(run_exit, 0)                                                                 :S(FRETURN)
+        compiled         ?   POS(0) ARB . compiled SPAN(line_feed) RPOS(0)
+        compile_error    =   'Your solution did not compile:' line_feed compiled
+        compiled         ?   line_feed caret_first line_feed                            :F(RETURN)
+        compile_error    =   compile_error line_feed line_feed said_before              :(RETURN)
+compile_err_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  THE PARSER OF THE SOLUTION, as test.sno compiles it.
+*
+*  lib/inhale.sno drops the END line and the comment lines, joins a continuation line to the line before it, and ends
+*  every other line with a semicolon.  So a statement starts on each line that is none of those, and after each
+*  semicolon that is not inside a literal.  line_of[n] is the line that statement n starts on.
+*-----------------------------------------------------------------------------------------------------------------------
+        starts           =   epsilon . *assign(.statement_count, *(statement_count + 1))
++                            epsilon . *assign(.line_of[statement_count], *line_number)
+        literal          =   single_quote BREAK(single_quote line_feed) single_quote
++                        |   double_quote BREAK(double_quote line_feed) double_quote
+        marks            =   ';' single_quote double_quote line_feed
+        code_part        =   ARBNO(BREAK(marks) (literal | ';' starts | ANY(single_quote double_quote)))
++                            BREAK(marks) line_feed
+        source_parse     =
++       (
++          epsilon . *assign(.line_of, *TABLE())
++          epsilon . *assign(.statement_count, 0)
++          epsilon . *assign(.line_number, 1)
++          ARBNO((
++             (  ANY('Ee') ANY('Nn') ANY('Dd') (carriage_return | epsilon) line_feed
++             |  ANY('*#|!-') BREAK(line_feed) line_feed
++             |  ANY('+.') code_part
++             |  starts code_part
++             )
++             epsilon . *assign(.line_number, *(line_number + 1))
++          ))
++       )
+*-----------------------------------------------------------------------------------------------------------------------
+*  find_line(message): the message of a runtime error, with test.sno:LINE replaced by SOLUTION_FILE:LINE, the line in
+*  the solution.
+*
+*  CSNOBOL4 reports a runtime error in the solution at the line of test.sno that compiled it, with a statement number
+*  that counts on from the statements of test.sno.  The listing of a compile numbers the statements of test.sno: its
+*  last line has the last number.  With a solution larger than source_limit the message stays as CSNOBOL4 wrote it: the
+*  match could run out of storage, which is an error that SETEXIT cannot trap.
+*
+*  lib/cmprep.sno goes to a label made from the datatypes of RESULT and the expected value.  Error 24 there means that
+*  it has no label for the datatype of RESULT, and the message gets a sentence that says so.
+*-----------------------------------------------------------------------------------------------------------------------
+        last_number      =   POS(0) skipped SPAN(digits) . test_statements BREAK(line_feed) line_feed RPOS(0)
+        DEFINE('find_line(message)')                                                    :(find_line_end)
+find_line
+        find_line        =   message
+        EQ(error_number, 24)                                                            :F(find_line_test)
+        message          ?   POS(0) 'lib/cmprep.sno:'                                   :F(find_line_test)
+        find_line        =   said_datatype line_feed message                            :(RETURN)
+find_line_test
+        message          ?   POS(0) test_file ':' SPAN(digits) ': Error '               :F(RETURN)
+        LE(SIZE(solution_text), source_limit)                                           :F(RETURN)
+        DIFFER(test_statements)                                                         :S(find_line_put)
+        run_snobol4(solution_dir, 5, '-n -l ' shell_quote(work_dir '/listing') ' ' shell_quote(test_file))
+        read_file(work_dir '/listing') ? last_number                                    :F(RETURN)
+        solution_text    ?   POS(0) source_parse RPOS(0)
+find_line_put
+        find_line        =   LE(statement, test_statements) EQ(error_number, 24) said_no_code line_feed message
++                                                                                       :S(RETURN)
+        find_line        ?   POS(0) test_file ':' SPAN(digits) = DIFFER(line_of[statement - test_statements])
++                            solution_file ':' line_of[statement - test_statements]     :(RETURN)
+find_line_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  set_status(): run_status is error when every test is an error (run_message is then the first test's message, with
+*  what the solution printed there), fail when any test failed or is an error, and pass otherwise.  A test that the runs
+*  did not reach has no status: it becomes an error.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('set_status()i,errors')                                                  :(set_status_end)
+set_status
+        run_status       =   'pass'
+        errors           =   0
+        i                =   0
+set_status_loop
+        i                =   LT(i, test_count) i + 1                                    :F(set_status_done)
+        IDENT(test_status(tests[i])) settle(tests[i], 'error', not_run_message)
+        run_status       =   DIFFER(test_status(tests[i]), 'pass') 'fail'
+        errors           =   IDENT(test_status(tests[i]), 'error') errors + 1           :(set_status_loop)
+set_status_done
+        EQ(errors, test_count)                                                          :F(RETURN)
+        run_status       =   'error'
+        run_message      =   test_message(tests[1])
+        run_message      =   DIFFER(test_output(tests[1])) run_message line_feed line_feed
++                            'Your solution printed this first:' line_feed test_output(tests[1])
++                                                                                       :(RETURN)
+set_status_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  write_results(): OUTPUT_DIR/results.json from run_status, run_message and the tests.  The keys come out in the order
+*  they are set.  A member with a null value is left out (a TABLE does not list it), so message and output are there
+*  only when they are not empty.  Should this fail, bin/run.sh finds no results and writes an error itself.
+*-----------------------------------------------------------------------------------------------------------------------
+        DEFINE('write_results()results,items,item,i')                                   :(write_res_end)
+write_results
+        results          =   TABLE()
+        results['version'] = 2
+        results['status'] = run_status
+        IDENT(run_status, 'error')                                                      :F(write_tests)
+        results['message'] = clean(run_message, message_limit)                          :(write_file)
+write_tests
+        items            =   ARRAY('0:' test_count - 1)
+        i                =   0
+write_tests_loop
+        i                =   LT(i, test_count) i + 1                                    :F(write_tests_done)
+        item             =   TABLE()
+        item['name']     =   test_name(tests[i])
+        item['status']   =   test_status(tests[i])
+        item['test_code'] =  test_code(tests[i])
+        item['message']  =   test_message(tests[i])
+        item['output']   =   test_output(tests[i])
+        items[i - 1]     =   item                                                       :(write_tests_loop)
+write_tests_done
+        results['tests'] =   items
+write_file
+        OUTPUT(.results_out, 20, , output_dir '/results.json')                          :F(RETURN)
+        results_out      =   JSON_ENCODE(results, '  ')
+        ENDFILE(20)
+        DETACH(.results_out)                                                            :(RETURN)
+write_res_end
+*-----------------------------------------------------------------------------------------------------------------------
+*  The run.  An error in the runner itself ends as an error in results.json.
+*-----------------------------------------------------------------------------------------------------------------------
+        &ERRLIMIT        =   1
+        SETEXIT(.runner_failed)
+        read_config()
+        solution_text    =   read_file(solution_dir '/' solution_file)                  :F(no_solution)
+        test_text        =   read_file(solution_dir '/' test_file)                      :F(no_test_file)
+        parse_tests(test_text)                                                          :F(bad_test_file)
+        INPUT(.made_dir, 21, , '|mktemp -d')                                            :F(no_work_dir)
+        work_dir         =   made_dir                                                   :F(no_work_dir)
+        ENDFILE(21)
+        first            =   1
+run_loop
+        run_output       =   run_tests(first)                                           :F(run_done)
+        first            =   read_run(run_output, first)                                :(run_loop)
+run_done
+        DIFFER(run_message)                                                             :S(error)
+        set_status()                                                                    :(write)
+no_solution
+        run_message      =   'The solution file ' solution_file ' was not found.'       :(error)
+no_test_file
+        run_message      =   'The test file ' test_file ' was not found.'               :(error)
+bad_test_file
+        run_message      =   'The test runner could not read the tests in ' test_file '.'
++                                                                                       :(error)
+no_work_dir
+        run_message      =   'The test runner could not make a directory to work in.'   :(error)
+runner_failed
+        run_message      =   'The test runner stopped: ' &ERRTEXT ' (error ' &ERRTYPE ').'
+error
+        run_status       =   'error'
+write
+        write_results()
+        SETEXIT()
+        DIFFER(work_dir) shell('rm -rf ' shell_quote(work_dir))
+END

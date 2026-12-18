@@ -1,0 +1,4 @@
+* Every test calls a function that does not exist.
+ OUTPUT = 'checking ' INPUT.YEAR
+ RESULT = LEAP(INPUT.YEAR)
+END

@@ -1,8 +1,14 @@
 #!/usr/bin/env sh
 
 # Synopsis:
-# Test the test runner by running it against a predefined set of solutions 
+# Test the test runner by running it against a predefined set of solutions
 # with an expected output.
+
+# Each tests/<name>/ holds only what is its own: the solution file and expected_results.json.
+# The exercise's files (test.sno, lib/, .meta/config.json) are in tests/.exercises/<exercise>/, once.
+# A test folder names its exercise in a file .exercise; without one it is leap.
+# The runner is run on a copy in /tmp of the exercise's files with the test folder's files over them,
+# as Exercism gives it a solution, and writes results.json into the test folder.
 
 # Output:
 # Outputs the diff of the expected test results against the actual test results
@@ -12,26 +18,34 @@
 # ./bin/run-tests.sh
 
 exit_code=0
+work_dir=/tmp/snobol4-test-runner-solution
 
 # Iterate over all test directories
-for test_dir in tests/*; do
+for test_dir in tests/*/; do
     test_dir_name=$(basename "${test_dir}")
     test_dir_path=$(realpath "${test_dir}")
+    results_file_path="${test_dir_path}/results.json"
+    expected_results_file_path="${test_dir_path}/expected_results.json"
 
-    bin/run.sh "${test_dir_name}" "${test_dir_path}" "${test_dir_path}"
+    exercise=leap
+    [ -f "${test_dir_path}/.exercise" ] && exercise=$(cat "${test_dir_path}/.exercise")
 
-    # OPTIONAL: Normalize the results file
-    # If the results.json file contains information that changes between 
-    # different test runs (e.g. timing information or paths), you should normalize
-    # the results file to allow the diff comparison below to work as expected
+    rm -rf "${work_dir}"
+    mkdir -p "${work_dir}"
+    cp -R "tests/.exercises/${exercise}/." "${work_dir}/"
+    cp -R "${test_dir_path}/." "${work_dir}/"
+    rm -f "${work_dir}/.exercise" "${work_dir}/expected_results.json" "${work_dir}/results.json"
 
-    file="results.json"
-    expected_file="expected_${file}"
-    echo "${test_dir_name}: comparing ${file} to ${expected_file}"
+    bin/run.sh "${exercise}" "${work_dir}" "${test_dir_path}"
 
-    if ! diff "${test_dir_path}/${file}" "${test_dir_path}/${expected_file}"; then
+    # Normalize the results file: the solution folder is /solution in production.
+    sed -i -e "s~${work_dir}~/solution~g" "${results_file_path}"
+
+    echo "${test_dir_name}: comparing results.json to expected_results.json"
+    if ! diff "${results_file_path}" "${expected_results_file_path}"; then
         exit_code=1
     fi
 done
 
+rm -rf "${work_dir}"
 exit ${exit_code}

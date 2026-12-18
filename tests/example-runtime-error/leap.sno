@@ -1,0 +1,8 @@
+* The function is REMDR, not REMAINDER. Only the century years get as far as calling it.
+ RESULT = 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 4), 0) 1
+ EQ(REMDR(INPUT.YEAR, 100), 0) :F(LEAP.DONE)
+ RESULT = 0
+ RESULT = EQ(REMAINDER(INPUT.YEAR, 400), 0) 1
+LEAP.DONE
+END

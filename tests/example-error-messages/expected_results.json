@@ -1,0 +1,141 @@
+{
+  "version": 2,
+  "status": "pass",
+  "tests": [
+    {
+      "name": "just a number",
+      "status": "pass",
+      "test_code": "expected = 5\nproperty = 'answer'\ninput.question = 'What is 5?'"
+    },
+    {
+      "name": "just a zero",
+      "status": "pass",
+      "test_code": "expected = 0\nproperty = 'answer'\ninput.question = 'What is 0?'"
+    },
+    {
+      "name": "just a negative number",
+      "status": "pass",
+      "test_code": "expected = -123\nproperty = 'answer'\ninput.question = 'What is -123?'"
+    },
+    {
+      "name": "addition",
+      "status": "pass",
+      "test_code": "expected = 2\nproperty = 'answer'\ninput.question = 'What is 1 plus 1?'"
+    },
+    {
+      "name": "addition with a left hand zero",
+      "status": "pass",
+      "test_code": "expected = 2\nproperty = 'answer'\ninput.question = 'What is 0 plus 2?'"
+    },
+    {
+      "name": "addition with a right hand zero",
+      "status": "pass",
+      "test_code": "expected = 3\nproperty = 'answer'\ninput.question = 'What is 3 plus 0?'"
+    },
+    {
+      "name": "more addition",
+      "status": "pass",
+      "test_code": "expected = 55\nproperty = 'answer'\ninput.question = 'What is 53 plus 2?'"
+    },
+    {
+      "name": "addition with negative numbers",
+      "status": "pass",
+      "test_code": "expected = -11\nproperty = 'answer'\ninput.question = 'What is -1 plus -10?'"
+    },
+    {
+      "name": "large addition",
+      "status": "pass",
+      "test_code": "expected = 45801\nproperty = 'answer'\ninput.question = 'What is 123 plus 45678?'"
+    },
+    {
+      "name": "subtraction",
+      "status": "pass",
+      "test_code": "expected = 16\nproperty = 'answer'\ninput.question = 'What is 4 minus -12?'"
+    },
+    {
+      "name": "multiplication",
+      "status": "pass",
+      "test_code": "expected = -75\nproperty = 'answer'\ninput.question = 'What is -3 multiplied by 25?'"
+    },
+    {
+      "name": "division",
+      "status": "pass",
+      "test_code": "expected = -11\nproperty = 'answer'\ninput.question = 'What is 33 divided by -3?'"
+    },
+    {
+      "name": "multiple additions",
+      "status": "pass",
+      "test_code": "expected = 3\nproperty = 'answer'\ninput.question = 'What is 1 plus 1 plus 1?'"
+    },
+    {
+      "name": "addition and subtraction",
+      "status": "pass",
+      "test_code": "expected = 8\nproperty = 'answer'\ninput.question = 'What is 1 plus 5 minus -2?'"
+    },
+    {
+      "name": "multiple subtraction",
+      "status": "pass",
+      "test_code": "expected = 3\nproperty = 'answer'\ninput.question = 'What is 20 minus 4 minus 13?'"
+    },
+    {
+      "name": "subtraction then addition",
+      "status": "pass",
+      "test_code": "expected = 14\nproperty = 'answer'\ninput.question = 'What is 17 minus 6 plus 3?'"
+    },
+    {
+      "name": "multiple multiplication",
+      "status": "pass",
+      "test_code": "expected = -12\nproperty = 'answer'\ninput.question = 'What is 2 multiplied by -2 multiplied by 3?'"
+    },
+    {
+      "name": "addition and multiplication",
+      "status": "pass",
+      "test_code": "expected = -8\nproperty = 'answer'\ninput.question = 'What is -3 plus 7 multiplied by -2?'"
+    },
+    {
+      "name": "multiple division",
+      "status": "pass",
+      "test_code": "expected = 2\nproperty = 'answer'\ninput.question = 'What is -12 divided by 2 divided by -3?'"
+    },
+    {
+      "name": "unknown operation",
+      "status": "pass",
+      "test_code": "expected = 'unknown operation'\nproperty = 'answer'\ninput.question = 'What is 52 cubed?'"
+    },
+    {
+      "name": "Non math question",
+      "status": "pass",
+      "test_code": "expected = 'unknown operation'\nproperty = 'answer'\ninput.question = 'Who is the President of the United States?'"
+    },
+    {
+      "name": "reject problem missing an operand",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is 1 plus?'"
+    },
+    {
+      "name": "reject problem with no operands or operators",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is?'"
+    },
+    {
+      "name": "reject two operations in a row",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is 1 plus plus 2?'"
+    },
+    {
+      "name": "reject two numbers in a row",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is 1 plus 2 1?'"
+    },
+    {
+      "name": "reject postfix notation",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is 1 2 plus?'"
+    },
+    {
+      "name": "reject prefix notation",
+      "status": "pass",
+      "test_code": "expected = 'syntax error'\nproperty = 'answer'\ninput.question = 'What is plus 1 2?'"
+    }
+  ]
+}

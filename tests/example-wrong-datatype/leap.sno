@@ -1,0 +1,6 @@
+* 1.0 is a real. RESULT has to be the integer 1.
+ RESULT = 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 4), 0) 1
+ RESULT = EQ(REMDR(INPUT.YEAR, 100), 0) 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 400), 0) 1.0
+END

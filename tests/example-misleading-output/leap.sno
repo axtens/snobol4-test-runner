@@ -1,0 +1,8 @@
+* Prints lines that look like the lines of the tests. The century rule is missing, so three tests
+* fail, and the printed "OK" must not hide that.
+ OUTPUT = 'the year ' INPUT.YEAR ' ... OK'
+ OUTPUT = 'the year ' INPUT.YEAR ' ... FAIL'
+ OUTPUT = '9 tests. 9 passes, 0 failures.'
+ RESULT = 0
+ RESULT = EQ(REMDR(INPUT.YEAR, 4), 0) 1
+END
